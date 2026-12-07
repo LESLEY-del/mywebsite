@@ -1,0 +1,1 @@
+{"name":"trishpixel-design","version":"2.0.0","type":"module","scripts":{"start":"node --env-file=.env server.js"},"dependencies":{"express":"^4.21.2","@supabase/supabase-js":"^2.49.0","helmet":"^8.0.0","express-rate-limit":"^7.5.0"}}

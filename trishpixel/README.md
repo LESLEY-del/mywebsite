@@ -1,0 +1,8 @@
+# TrishPixel Design v2
+Requires Node.js 22+, Supabase project and a server-only Supabase secret. This is a new installation; old JSON records are not migrated.
+1. In Supabase SQL Editor run schema.sql. It creates tp_ tables and a public media bucket; direct anonymous/authenticated table access is revoked. Backend uses a secret key. Existing similarly named tables are not migrated.
+2. Authentication > Users > Add user. Create and confirm your admin email/password. Copy its UUID. Run `insert into public.tp_admins(id) values ('YOUR-UUID');` in SQL Editor with the actual UUID.
+3. In PowerShell in this folder: `Copy-Item .env.example .env` then edit .env and replace SUPABASE_SECRET with the secret key from Settings > API Keys (or legacy service_role key). Never publish .env.
+4. `npm install` then `npm start`. Open http://localhost:3000 and http://localhost:3000/admin. Sign in with the Supabase user.
+5. Test upload, enquiry, private link, reply, review approval and likes using two browser profiles before deploying.
+Notes: Customer must bookmark their private conversation URL; no email notifications. Anyone holding the private URL can access that conversation. Admin session expires and requires sign-in again. Analytics counts browser IDs, not people. Likes are one per browser/project, not verified identity. Supabase default query row limits apply; pagination and robust anti-spam are needed for scale. Media is public; deleting a project does not delete uploaded media. Use HTTPS in production, restrict access to secrets, add backups and privacy notice. Live database and browser integration have not been tested in this environment.
