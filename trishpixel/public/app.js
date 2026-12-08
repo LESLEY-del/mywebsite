@@ -1,1308 +1,2588 @@
 
-const root = document.querySelector('#app');
-const path = location.pathname;
+const root = document.getElementById("app");
+const currentPath = window.location.pathname;
 
-let token = sessionStorage.getItem('adminToken') || '';
-let visitor = localStorage.getItem('tpVisitor') ||
-    crypto.randomUUID();
+let adminToken = sessionStorage.getItem("adminToken") || "";
 
-localStorage.setItem('tpVisitor', visitor);
+let visitor = localStorage.getItem("tpVisitor");
 
-const esc = value => String(value ?? '').replace(
+if (!visitor) {
+    visitor = crypto.randomUUID();
+
+    localStorage.setItem("tpVisitor", visitor);
+}
+
+const escape = value => String(value ?? "").replace(
     /[&<>"']/g,
-    c => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-    })[c]
+
+    char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]
 );
 
-const note = message => {
-    document.querySelector('#notice').textContent = message;
-};
+function safeURL(value) {
+    try {
+        const url = new URL(value);
 
-async function api(route, body, method = 'POST') {
-    const response = await fetch('/api/' + route, {
-        method: body === undefined ? 'GET' : method,
+        return ["http:", "https:"].includes(url.protocol)
+            ? escape(url.href)
+            : "";
+
+    } catch {
+        return "";
+    }
+}
+
+let noticeTimer;
+
+function notify(message) {
+    const element = document.getElementById("notice");
+
+    element.textContent = message;
+
+    clearTimeout(noticeTimer);
+
+    noticeTimer = setTimeout(() => {
+        element.textContent = "";
+    }, 6000);
+}
+
+async function api(endpoint, data, method = "POST") {
+    const isFile = data instanceof File;
+
+    const response = await fetch(`/api/${endpoint}`, {
+        method: data === undefined ? "GET" : method,
+
         headers: {
-            ...(token ? {
-                Authorization: 'Bearer ' + token
+            ...(adminToken ? {
+                Authorization: `Bearer ${adminToken}`
             } : {}),
-            'Content-Type': body instanceof File
-                ? body.type
-                : 'application/json'
+
+            "Content-Type": isFile
+                ? data.type
+                : "application/json"
         },
-        body: body === undefined
+
+        body: data === undefined
             ? undefined
-            : body instanceof File
-                ? body
-                : JSON.stringify(body)
+            : isFile
+                ? data
+                : JSON.stringify(data)
     });
 
     if (!response.ok) {
-        let error;
+        let details = {};
 
         try {
-            error = await response.json();
+            details = await response.json();
         } catch {}
 
-        throw new Error(
-            error?.error || 'Request failed (' + response.status + ')'
+        const error = new Error(
+            details.error || `Request failed (${response.status})`
         );
+
+        error.status = response.status;
+
+        throw error;
     }
 
     return response.json();
 }
 
-const safeUrl = value => {
-    try {
-        const url = new URL(value);
-        return ['http:', 'https:'].includes(url.protocol)
-            ? esc(url.href) : '';
-    } catch {
-        return '';
+// =====================================
+// PROFESSIONAL STOCK PHOTOGRAPHS
+// =====================================
+
+function photo(id) {
+    return `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=1200`;
+}
+
+const photos = {
+    coding: photo(1181675),
+    website: photo(196644),
+    dashboard: photo(669610),
+    shopping: photo(230544),
+    workspace: photo(36496927),
+    planning: photo(3184291)
+};
+
+const heroSlides = [
+    {
+        url: photos.coding,
+        title: "From code to creation",
+        description: "Professional website development."
+    },
+    {
+        url: photos.website,
+        title: "Modern website design",
+        description: "A professional online presence for your business."
+    },
+    {
+        url: photos.dashboard,
+        title: "Powerful business systems",
+        description: "Practical dashboards and management tools."
+    },
+    {
+        url: photos.shopping,
+        title: "Grow your business online",
+        description: "E-commerce and digital business solutions."
     }
+];
+
+const serviceDetails = [
+    {
+        match: /shop|store|commerce/i,
+        image: photos.shopping,
+
+        description:
+            "We design online stores that showcase your products, organise your catalogue and make it easier for customers to shop. Store functionality and payment integration are planned around your business requirements."
+    },
+    {
+        match: /dashboard|system|management/i,
+        image: photos.dashboard,
+
+        description:
+            "We develop practical business systems and administration dashboards that help you manage information, customer enquiries and business operations from one convenient platform."
+    },
+    {
+        match: /maintenance|support/i,
+        image: photos.coding,
+
+        description:
+            "Keep your website useful and up to date through agreed maintenance services, content updates, troubleshooting and improvements to website functionality."
+    },
+    {
+        match: /redesign/i,
+        image: photos.planning,
+
+        description:
+            "Give your existing website a fresh and professional appearance. We focus on improving navigation, mobile layouts, readability and the overall customer experience."
+    },
+    {
+        match: /development|database|backend/i,
+        image: photos.workspace,
+
+        description:
+            "We build functional web applications using modern technologies. Projects can include databases, secure administration tools, customer forms and other business features."
+    },
+    {
+        match: /website|design|business/i,
+        image: photos.website,
+
+        description:
+            "We create professional, responsive websites that represent your business, explain your services and help customers contact you. Every project begins with understanding your goals and audience."
+    }
+];
+
+// =====================================
+// REUSABLE WEBSITE COMPONENTS
+// =====================================
+
+const navigation = [
+    ["/", "Home"],
+    ["/services", "Services"],
+    ["/portfolio", "Portfolio"],
+    ["/reviews", "Reviews"],
+    ["/about", "About"],
+    ["/contact", "Contact"]
+];
+
+function brand(name = "TrishPixel Design") {
+    return `
+        <a class="brand" href="/">
+            <img src="/logo.png" alt="TrishPixel logo">
+            <span>${escape(name)}</span>
+        </a>
+    `;
+}
+
+function navLinks(items) {
+    return items.map(([url, label]) => `
+        <a href="${url}"
+           class="${currentPath === url ? "active" : ""}">
+            ${label}
+        </a>
+    `).join("");
+}
+
+function heading(category, title, description = "") {
+    return `
+        <div class="eyebrow">${escape(category)}</div>
+        <h1>${escape(title)}</h1>
+
+        ${description
+            ? `<p class="intro">${escape(description)}</p>`
+            : ""}
+    `;
+}
+
+function back(url = "/", label = "Back to home") {
+    return `<a class="back" href="${url}">← ${label}</a>`;
+}
+
+function phoneLink(settings = {}) {
+    let phone = String(
+        settings.phone || "0834771997"
+    ).replace(/[^\d+]/g, "");
+
+    if (/^0\d{9}$/.test(phone)) {
+        phone = "+27" + phone.slice(1);
+    }
+
+    return escape(phone);
+}
+
+function contactButtons(settings = {}) {
+    const email = escape(
+        settings.email || "madakabull@gmail.com"
+    );
+
+    return `
+        <div class="contact-buttons">
+            <a class="btn"
+               href="tel:${phoneLink(settings)}">
+                ☎ Call Us
+            </a>
+
+            <a class="btn secondary"
+               href="mailto:${email}">
+                ✉ Email Us
+            </a>
+        </div>
+    `;
+}
+
+const fieldLabels = {
+    name: "Full name",
+    email: "Email address",
+    password: "Password",
+    message: "Tell us about your project",
+    body: "Your message",
+    title: "Project title",
+    description: "Project description",
+    url: "Live website link",
+    phone: "Business phone",
+    tagline: "Homepage headline",
+    about: "About the company",
+    services: "Services — one per line"
 };
 
-const back = (url, label = 'Back') =>
-    `<a class="back" href="${url}">← ${label}</a>`;
+function field(name, value = "", type = "text", required = true) {
+    return `
+        <label>
+            ${fieldLabels[name] || escape(name)}
 
-const heading = (sub, title) =>
-    `<div class="eyebrow">${esc(sub)}</div>
-     <h1>${esc(title)}</h1>`;
+            <input
+                type="${type}"
+                name="${name}"
+                value="${escape(value)}"
+                ${required ? "required" : ""}
+            >
+        </label>
+    `;
+}
 
-const brand = name =>
-    `<a class="brand" href="/">
-        <img src="/logo.png" alt="TrishPixel logo">
-        ${esc(name)}
-     </a>`;
+function textarea(name, value = "") {
+    return `
+        <label>
+            ${fieldLabels[name] || escape(name)}
 
-const contactLinks = settings => {
-    const phone = settings.phone || '0834771997';
-    const email = settings.email || 'madakabull@gmail.com';
+            <textarea
+                name="${name}"
+                required
+            >${escape(value)}</textarea>
+        </label>
+    `;
+}
 
-    return `<a href="tel:${esc(phone.replace(/[^+\d]/g, ''))}">
-                ${esc(phone)}
-            </a> ·
-            <a href="mailto:${esc(email)}">${esc(email)}</a>`;
-};
+function form(id, content, button = "Save") {
+    return `
+        <form id="${id}">
+            ${content}
 
-const labels = {
-    name: 'Name',
-    email: 'Email address',
-    password: 'Password',
-    phone: 'Business phone',
-    title: 'Project title',
-    description: 'Project description',
-    url: 'Live website URL',
-    tagline: 'Homepage headline',
-    about: 'Company introduction',
-    services: 'Services (one per line)',
-    body: 'Your message',
-    message: 'Tell us about your project'
-};
+            <button class="primary-button" type="submit">
+                ${button}
+            </button>
+        </form>
+    `;
+}
 
-const field = (name, value = '', type = 'text') =>
-    `<label>${labels[name] || name}
-        <input type="${type}" name="${esc(name)}"
-               value="${esc(value)}">
-     </label>`;
+function bindForm(id, handler) {
+    const element = document.getElementById(id);
 
-const area = (name, value = '') =>
-    `<label>${labels[name] || name}
-        <textarea name="${esc(name)}">${esc(value)}</textarea>
-     </label>`;
+    if (!element) return;
 
-const form = (id, contents, label = 'Save changes') =>
-    `<form id="${id}">
-        ${contents}
-        <button type="submit">${label}</button>
-     </form>`;
+    element.addEventListener("submit", async event => {
+        event.preventDefault();
 
-function bind(id, callback) {
-    document.getElementById(id)?.addEventListener(
-        'submit', async event => {
-            event.preventDefault();
+        const button = element.querySelector(
+            'button[type="submit"]'
+        );
 
-            const form = event.target;
-            const button = form.querySelector(
-                'button[type="submit"]'
+        button.disabled = true;
+
+        const originalText = button.textContent;
+
+        button.textContent = "Please wait...";
+
+        try {
+            const data = Object.fromEntries(
+                new FormData(element)
             );
 
-            button.disabled = true;
+            await handler(data, element);
 
-            try {
-                await callback(
-                    Object.fromEntries(new FormData(form)),
-                    form
-                );
-            } catch (error) {
-                note(error.message);
-            } finally {
-                button.disabled = false;
-            }
+        } catch (error) {
+            notify(error.message);
+
+        } finally {
+            button.disabled = false;
+            button.textContent = originalText;
         }
-    );
+    });
 }
 
-const nav = [
-    ['/', 'Home'],
-    ['/services', 'Services'],
-    ['/portfolio', 'Portfolio'],
-    ['/reviews', 'Reviews'],
-    ['/about', 'About'],
-    ['/contact', 'Contact']
-];
+// =====================================
+// SLIDESHOW COMPONENT
+// =====================================
 
-const adminNav = [
-    ['/admin', 'Dashboard'],
-    ['/admin/projects', 'Projects'],
-    ['/admin/enquiries', 'Enquiries'],
-    ['/admin/reviews', 'Reviews'],
-    ['/admin/likes', 'Likes'],
-    ['/admin/analytics', 'Analytics'],
-    ['/admin/settings', 'Settings']
-];
+let slideshowTimers = [];
 
-const links = items => items.map(([url, name]) =>
-    `<a href="${url}"
-        class="${path === url ? 'active' : ''}">
-        ${name}
-     </a>`
-).join('');
-
-// SERVICE ILLUSTRATIONS
-
-function illustration(type, description) {
-    const content = {
-        web: `
-            <rect x="110" y="120" width="220" height="25"
-                  rx="5" fill="#173c2a"/>
-            <rect x="110" y="165" width="170" height="12"
-                  rx="4" fill="#a0b9a3"/>
-            <rect x="110" y="200" width="120" height="35"
-                  rx="6" fill="#23723e"/>
-            <rect x="360" y="120" width="220" height="140"
-                  rx="10" fill="#b8dcb0"/>
-            <path d="M380 235 L430 175 L480 210 L530 150 L560 235"
-                  stroke="#23723e" fill="none" stroke-width="8"/>
-            <rect x="110" y="280" width="145" height="65"
-                  rx="7" fill="#e3eee1"/>
-            <rect x="270" y="280" width="145" height="65"
-                  rx="7" fill="#e3eee1"/>
-            <rect x="430" y="280" width="145" height="65"
-                  rx="7" fill="#e3eee1"/>
-        `,
-        shop: `
-            ${[110, 275, 440].map((x, i) => `
-                <rect x="${x}" y="140" width="140" height="170"
-                      rx="8" fill="#edf3ec"/>
-                <rect x="${x + 15}" y="155"
-                      width="110" height="80" rx="5"
-                      fill="${['#b8dcb0','#e0d9b8','#a5c8b0'][i]}"/>
-                <rect x="${x + 15}" y="252"
-                      width="80" height="12" fill="#173c2a"/>
-                <rect x="${x + 15}" y="275"
-                      width="95" height="16" rx="5" fill="#23723e"/>
-            `).join('')}
-        `,
-        redesign: `
-            <rect x="110" y="135" width="205" height="195"
-                  fill="#eeeeeb" rx="9"/>
-            <rect x="130" y="155" width="160" height="14"
-                  fill="#999"/>
-            <rect x="130" y="190" width="160" height="110"
-                  fill="#ccc"/>
-            <path d="M330 230 H375 M360 215 L375 230 L360 245"
-                  stroke="#23723e" stroke-width="6" fill="none"/>
-            <rect x="390" y="135" width="200" height="195"
-                  fill="#d6ead1" rx="9"/>
-            <rect x="410" y="155" width="125" height="22"
-                  fill="#173c2a" rx="4"/>
-            <rect x="410" y="196" width="160" height="75"
-                  fill="#83bb7e" rx="8"/>
-            <rect x="410" y="290" width="95" height="20"
-                  fill="#23723e" rx="5"/>
-        `,
-        maintenance: `
-            <rect x="110" y="135" width="230" height="190"
-                  rx="10" fill="#edf3ed"/>
-            <path d="M125 285 L165 230 L205 250 L260 170 L315 205"
-                  stroke="#23723e" stroke-width="7" fill="none"/>
-            <path d="M465 125 L550 155 V230
-                     Q550 290 465 335
-                     Q380 290 380 230 V155 Z"
-                  fill="#b8dcb0"/>
-            <path d="M415 230 L450 265 L515 180"
-                  stroke="#173c2a" stroke-width="12"
-                  stroke-linecap="round" fill="none"/>
-        `,
-        about: `
-            <rect x="110" y="130" width="250" height="185"
-                  rx="10" fill="#173c2a"/>
-            <path d="M180 175 L150 205 L180 235
-                     M270 175 L300 205 L270 235
-                     M235 155 L205 260"
-                  fill="none" stroke="#b9e99b"
-                  stroke-width="7" stroke-linecap="round"/>
-            <rect x="390" y="140" width="190" height="45"
-                  rx="8" fill="#b8dcb0"/>
-            <rect x="390" y="210" width="145" height="12"
-                  fill="#9cb5a0"/>
-            <rect x="390" y="240" width="180" height="12"
-                  fill="#9cb5a0"/>
-            <rect x="390" y="270" width="110" height="32"
-                  rx="6" fill="#23723e"/>
-        `
-    };
-
-    const svg = `
-        <svg xmlns="http://www.w3.org/2000/svg"
-             viewBox="0 0 700 420">
-            <rect width="700" height="420" fill="#e2eee5"/>
-            <circle cx="650" cy="40" r="100" fill="#c8e2c7"/>
-            <rect x="80" y="55" width="540" height="315"
-                  rx="15" fill="white" stroke="#a4b9a8"/>
-            <rect x="80" y="55" width="540" height="40"
-                  rx="12" fill="#173c2a"/>
-            <circle cx="102" cy="75" r="5" fill="#b9e99b"/>
-            <circle cx="119" cy="75" r="5" fill="white"/>
-            <circle cx="136" cy="75" r="5" fill="white"/>
-            ${content[type] || content.web}
-        </svg>`;
-
-    return `<img class="illustration"
-        src="data:image/svg+xml,${encodeURIComponent(svg)}"
-        alt="${esc(description)}">`;
-}
-
-const services = [
-    {
-        title: 'Business websites',
-        type: 'web',
-        description: 'We create professional, responsive websites that showcase your business, communicate your services and make it easier for customers to contact you.'
-    },
-    {
-        title: 'Online stores',
-        type: 'shop',
-        description: 'We develop attractive online stores with organised product listings and a clear shopping experience tailored to your business requirements.'
-    },
-    {
-        title: 'Website redesign',
-        type: 'redesign',
-        description: 'We transform outdated websites into modern, user-friendly platforms with improved navigation, visual design and mobile responsiveness.'
-    },
-    {
-        title: 'Website maintenance',
-        type: 'maintenance',
-        description: 'We help keep your website useful and functioning through agreed content updates, troubleshooting and maintenance services.'
+function slideshow(items, captions = false) {
+    if (!items.length) {
+        return `
+            <div class="project-placeholder">
+                Project preview
+            </div>
+        `;
     }
-];
 
-// PROJECT GALLERY
+    return `
+        <div class="slideshow" data-slideshow>
+            <div class="slide-frame">
 
-function galleryItems(project) {
-    if (Array.isArray(project.gallery) && project.gallery.length) {
+                ${items.map((item, index) => `
+                    <div class="slide ${index === 0 ? "current" : ""}"
+                         aria-hidden="${index !== 0}">
+
+                        ${item.kind === "video"
+
+                            ? `<video controls preload="metadata"
+                                      src="${safeURL(item.url)}"></video>`
+
+                            : `<img src="${safeURL(item.url)}"
+                                    alt="${escape(item.title || "Project photograph")}"
+                                    loading="${index === 0 ? "eager" : "lazy"}">`
+                        }
+
+                        ${captions ? `
+                            <div class="slide-caption">
+                                <h3>${escape(item.title)}</h3>
+                                <p>${escape(item.description)}</p>
+                            </div>
+                        ` : ""}
+
+                    </div>
+                `).join("")}
+
+            </div>
+
+            ${items.length > 1 ? `
+                <div class="slide-controls">
+
+                    <button type="button" data-prev
+                        aria-label="Previous slide">←</button>
+
+                    <span class="slide-count">
+                        1 / ${items.length}
+                    </span>
+
+                    <button type="button" data-next
+                        aria-label="Next slide">→</button>
+
+                    <button type="button" data-pause>
+                        Pause
+                    </button>
+
+                </div>
+            ` : ""}
+
+            ${captions ? `
+                <small class="photo-credit">
+                    Illustrative photography · Pexels
+                </small>
+            ` : ""}
+        </div>
+    `;
+}
+
+function initialiseSlideshows() {
+    slideshowTimers.forEach(clearInterval);
+    slideshowTimers = [];
+
+    document.querySelectorAll("[data-slideshow]")
+        .forEach(gallery => {
+            const slides = [
+                ...gallery.querySelectorAll(".slide")
+            ];
+
+            if (slides.length < 2) return;
+
+            let index = 0;
+            let timer;
+
+            let playing = !window.matchMedia(
+                "(prefers-reduced-motion: reduce)"
+            ).matches;
+
+            const pause = gallery.querySelector("[data-pause]");
+
+            function show(number) {
+                slides[index].querySelector("video")?.pause();
+
+                index = (number + slides.length) % slides.length;
+
+                slides.forEach((slide, i) => {
+                    slide.classList.toggle("current", i === index);
+
+                    slide.setAttribute(
+                        "aria-hidden",
+                        String(i !== index)
+                    );
+                });
+
+                gallery.querySelector(".slide-count").textContent =
+                    `${index + 1} / ${slides.length}`;
+            }
+
+            function start() {
+                clearInterval(timer);
+
+                if (!playing) return;
+
+                timer = setInterval(() => {
+                    if (!gallery.isConnected) {
+                        clearInterval(timer);
+                        return;
+                    }
+
+                    const video = slides[index].querySelector("video");
+
+                    if (!document.hidden && (!video || video.paused)) {
+                        show(index + 1);
+                    }
+
+                }, 5000);
+
+                slideshowTimers.push(timer);
+            }
+
+            gallery.querySelector("[data-prev]").onclick = () => {
+                show(index - 1);
+            };
+
+            gallery.querySelector("[data-next]").onclick = () => {
+                show(index + 1);
+            };
+
+            pause.onclick = () => {
+                playing = !playing;
+
+                pause.textContent = playing
+                    ? "Pause"
+                    : "Play";
+
+                start();
+            };
+
+            pause.textContent = playing ? "Pause" : "Play";
+
+            start();
+        });
+}
+
+function galleryItems(project = {}) {
+    if (
+        Array.isArray(project.gallery) &&
+        project.gallery.length
+    ) {
         return project.gallery;
     }
 
     return project.media
-        ? [{ url: project.media, kind: project.kind }]
+        ? [{
+            url: project.media,
+            kind: project.kind || "image"
+        }]
         : [];
 }
 
-function gallery(project) {
-    const items = galleryItems(project);
-
-    if (!items.length) return '';
-
+function projectCard(project) {
     return `
-        <div class="gallery" data-gallery>
-            <div class="slides">
-                ${items.map((item, i) => `
-                    <div class="slide ${i === 0 ? 'current' : ''}"
-                         aria-hidden="${i !== 0}">
-                        ${item.kind === 'video'
-                            ? `<video controls preload="metadata"
-                                src="${safeUrl(item.url)}"></video>`
-                            : `<img loading="lazy"
-                                src="${safeUrl(item.url)}"
-                                alt="${esc(project.title)} image ${i + 1}">`}
-                    </div>
-                `).join('')}
+        <article class="project">
+
+            ${slideshow(galleryItems(project))}
+
+            <div class="card-content">
+
+                <h3>${escape(project.title)}</h3>
+
+                <p>${escape(project.description)}</p>
+
+                <div class="actions">
+
+                    <button type="button"
+                            class="secondary"
+                            data-like="${escape(project.id)}">
+                        ♡ ${Number(project.likes || 0)} Likes
+                    </button>
+
+                    ${safeURL(project.url) ? `
+                        <a class="btn"
+                           href="${safeURL(project.url)}"
+                           target="_blank"
+                           rel="noopener noreferrer">
+                            Visit website ↗
+                        </a>
+                    ` : ""}
+
+                </div>
             </div>
 
-            ${items.length > 1 ? `
-                <div class="gallery-controls">
-                    <button data-prev aria-label="Previous slide">←</button>
-                    <span data-count>1 / ${items.length}</span>
-                    <button data-next aria-label="Next slide">→</button>
-                    <button data-play>Play slideshow</button>
+        </article>
+    `;
+}
+
+// =====================================
+// HEADER AND FOOTER
+// =====================================
+
+function publicLayout(settings, content) {
+    root.innerHTML = `
+        <header class="site-header">
+            <div class="header-inner">
+
+                ${brand(settings.name)}
+
+                <button type="button"
+                        class="secondary menu-toggle"
+                        id="menu-toggle"
+                        aria-expanded="false">
+                    ☰ Menu
+                </button>
+
+                <nav id="public-nav">
+                    ${navLinks(navigation)}
+                </nav>
+
+            </div>
+        </header>
+
+        <main class="container public-main">
+
+            ${currentPath === "/" ? "" : back(
+                currentPath === "/thread" ? "/contact" : "/",
+                currentPath === "/thread"
+                    ? "Back to contact"
+                    : "Back to home"
+            )}
+
+            ${content}
+
+        </main>
+
+        <footer>
+
+            <div class="container">
+
+                <div class="footer-grid">
+
+                    <section>
+                        ${brand(settings.name)}
+
+                        <p>
+                            Thoughtful websites and digital
+                            solutions for businesses and individuals.
+                        </p>
+
+                        ${contactButtons(settings)}
+                    </section>
+
+                    <section class="footer-links">
+                        <h3>Explore</h3>
+                        <a href="/services">Our services</a>
+                        <a href="/portfolio">Our portfolio</a>
+                        <a href="/about">About us</a>
+                        <a href="/contact">Contact</a>
+                    </section>
+
+                    <section class="footer-links">
+                        <h3>Information</h3>
+                        <a href="/reviews">Customer reviews</a>
+                        <a href="/terms">Terms and conditions</a>
+                        <a href="/privacy">Privacy policy</a>
+                        <a href="/admin">Staff login</a>
+                    </section>
+
                 </div>
-            ` : ''}
-        </div>`;
+
+                <div class="copyright">
+                    © ${new Date().getFullYear()}
+                    ${escape(settings.name)}.
+                    All rights reserved.
+                </div>
+
+            </div>
+
+        </footer>
+    `;
+
+    const menu = document.getElementById("menu-toggle");
+
+    menu.onclick = () => {
+        const nav = document.getElementById("public-nav");
+
+        const open = nav.classList.toggle("open");
+
+        menu.setAttribute("aria-expanded", String(open));
+    };
+
+    initialiseSlideshows();
+    createTrishBot(settings);
 }
 
-let timers = [];
-
-function startGalleries() {
-    timers.forEach(clearInterval);
-    timers = [];
-
-    document.querySelectorAll('[data-gallery]').forEach(g => {
-        const slides = [...g.querySelectorAll('.slide')];
-
-        if (slides.length < 2) return;
-
-        let index = 0;
-        let timer;
-
-        function show(next) {
-            slides[index].querySelector('video')?.pause();
-            slides[index].classList.remove('current');
-            slides[index].setAttribute('aria-hidden', 'true');
-
-            index = (next + slides.length) % slides.length;
-
-            slides[index].classList.add('current');
-            slides[index].setAttribute('aria-hidden', 'false');
-
-            g.querySelector('[data-count]').textContent =
-                `${index + 1} / ${slides.length}`;
-        }
-
-        g.querySelector('[data-prev]').onclick =
-            () => show(index - 1);
-
-        g.querySelector('[data-next]').onclick =
-            () => show(index + 1);
-
-        g.querySelector('[data-play]').onclick = event => {
-            if (timer) {
-                clearInterval(timer);
-                timer = null;
-                event.target.textContent = 'Play slideshow';
-            } else {
-                timer = setInterval(() => {
-                    const video = slides[index].querySelector('video');
-
-                    if (!video || video.paused) show(index + 1);
-                }, 4500);
-
-                timers.push(timer);
-                event.target.textContent = 'Pause slideshow';
-            }
-        };
-    });
-}
-
-const projectCard = project => `
-    <article class="project">
-        ${gallery(project)}
-
-        <h2>${esc(project.title)}</h2>
-        <p>${esc(project.description)}</p>
-
-        <div class="actions">
-            ${project.url ? `
-                <a class="secondary btn"
-                   href="${safeUrl(project.url)}"
-                   target="_blank"
-                   rel="noopener noreferrer">
-                    View live website ↗
-                </a>
-            ` : ''}
-
-            <button class="secondary" data-like="${esc(project.id)}">
-                ♡ ${project.likes || 0}
-            </button>
-        </div>
-    </article>`;
-
-// PUBLIC WEBSITE
+// =====================================
+// PUBLIC WEBSITE PAGES
+// =====================================
 
 async function publicPage() {
-    const { settings: s, projects, reviews } = await api('public');
+    const data = await api("public");
 
-    let body = '';
+    const settings = {
+        name: "TrishPixel Design",
+        tagline: "Your vision. Our digital expertise.",
+        about: "Professional websites built around your business.",
+        email: "madakabull@gmail.com",
+        phone: "0834771997",
 
-    const pageName = nav.find(item => item[0] === path)?.[1];
+        services:
+            "Business websites\nOnline stores\nWebsite redesign\nWebsite maintenance",
 
-    document.title = (pageName || 'TrishPixel') + ' | ' + s.name;
+        ...data.settings
+    };
 
-    if (path === '/') {
-        body = `
+    const projects = data.projects || [];
+    const reviews = data.reviews || [];
+
+    let content = "";
+
+    document.title = (
+        navigation.find(item => item[0] === currentPath)?.[1]
+        || "TrishPixel"
+    ) + " | " + settings.name;
+
+    // HOME
+
+    if (currentPath === "/") {
+        content = `
             <section class="hero">
                 <div>
-                    ${heading(
-                        'Independent web design & development',
-                        s.tagline
-                    )}
+                    <div class="eyebrow">
+                        Web design & digital solutions
+                    </div>
 
-                    <p>${esc(s.about)}</p>
+                    <h1>${escape(settings.tagline)}</h1>
+
+                    <p>
+                        ${escape(settings.about)}
+                    </p>
 
                     <div class="actions">
                         <a class="btn" href="/contact">
                             Start your project →
                         </a>
 
-                        <a class="secondary btn" href="/portfolio">
+                        <a class="btn secondary" href="/portfolio">
                             Explore our work
                         </a>
                     </div>
                 </div>
 
-                ${illustration('web', 'Modern website illustration')}
+                ${slideshow(heroSlides, true)}
             </section>
 
             <div class="section-heading">
-                <h2>Selected work</h2>
-                <a href="/portfolio">View all projects →</a>
+                <h2>How we can help your business</h2>
+                <a href="/services">All services →</a>
             </div>
 
             <div class="grid">
-                ${projects.slice(0, 2).map(projectCard).join('') ||
-                    '<p>New projects coming soon.</p>'}
+
+                ${[
+                    [
+                        photos.website,
+                        "Website design",
+                        "Build a professional online presence."
+                    ],
+                    [
+                        photos.coding,
+                        "Web development",
+                        "Reliable websites with useful features."
+                    ],
+                    [
+                        photos.dashboard,
+                        "Business systems",
+                        "Manage information and customer enquiries."
+                    ]
+                ].map(([image, title, description]) => `
+                    <article class="service-card">
+                        <img src="${image}" alt="${title}" loading="lazy">
+
+                        <div class="card-content">
+                            <h3>${title}</h3>
+                            <p>${description}</p>
+                            <a href="/services">Learn more →</a>
+                        </div>
+                    </article>
+                `).join("")}
+
             </div>
 
-            <div class="cta">
-                <h2>Ready to take your business online?</h2>
-                <a class="btn" href="/contact">Get a quote</a>
-            </div>`;
+            <div class="section-heading">
+                <h2>Our previous work</h2>
+                <a href="/portfolio">View portfolio →</a>
+            </div>
+
+            <div class="grid">
+                ${projects.slice(0, 3).map(projectCard).join("")
+                    || '<p>New projects will be published here.</p>'}
+            </div>
+
+            <section class="cta">
+                <h2>Let's build something together.</h2>
+
+                <p>
+                    Tell us about your vision and let us discuss
+                    the best approach for your website.
+                </p>
+
+                <a href="/contact" class="btn">
+                    Request a quotation →
+                </a>
+
+                ${contactButtons(settings)}
+            </section>
+        `;
     }
 
-    if (path === '/services') {
-        const names = s.services.split('\n').filter(Boolean);
+    // SERVICES
 
-        body = `
-            ${heading('What we do', 'Our services')}
+    if (currentPath === "/services") {
+        const services = String(settings.services || "")
+            .split("\n")
+            .map(item => item.trim())
+            .filter(Boolean);
 
-            <p class="intro">
-                Digital solutions designed around your business,
-                your customers and your goals.
-            </p>
+        content = `
+            ${heading(
+                "Our services",
+                "Digital solutions for your business",
+                "We develop websites around your goals, audience and business requirements."
+            )}
 
-            <div class="service-grid">
-                ${names.map((name, i) => {
-                    const service = services.find(
-                        item => item.title.toLowerCase() ===
-                            name.trim().toLowerCase()
+            <div class="services-grid">
+                ${services.map((name, i) => {
+
+                    const info = serviceDetails.find(
+                        item => item.match.test(name)
                     ) || {
-                        title: name,
-                        type: 'web',
-                        description: 'Contact us to discuss your specific requirements and receive a tailored quote for your project.'
+                        image: photos.workspace,
+
+                        description:
+                            "Contact TrishPixel Design to discuss your requirements and receive a tailored proposal for your project."
                     };
 
                     return `
-                        <article class="service">
-                            ${illustration(service.type, name)}
+                        <article class="service-card">
+                            <img src="${info.image}"
+                                 alt="${escape(name)} — illustrative photograph"
+                                 loading="lazy">
 
-                            <div class="service-content">
-                                <small class="eyebrow">
-                                    Service ${i + 1}
-                                </small>
+                            <div class="card-content">
 
-                                <h2>${esc(name)}</h2>
-                                <p>${esc(service.description)}</p>
+                                <div class="service-number">
+                                    SERVICE ${String(i + 1).padStart(2, "0")}
+                                </div>
 
-                                <a href="/contact">Request a quote →</a>
+                                <h2>${escape(name)}</h2>
+                                <p>${info.description}</p>
+
+                                <a class="btn" href="/contact">
+                                    Request a quotation
+                                </a>
+
                             </div>
-                        </article>`;
-                }).join('')}
-            </div>`;
+                        </article>
+                    `;
+                }).join("")}
+            </div>
+
+            <small class="photo-credit">
+                Illustrative photographs from Pexels.
+            </small>
+        `;
     }
 
-    if (path === '/portfolio') {
-        body = `
-            ${heading('Our previous work', 'Portfolio')}
+    // PORTFOLIO
 
-            <p class="intro">
-                Explore the websites we have developed.
-                Browse project pictures, videos and live websites.
-            </p>
+    if (currentPath === "/portfolio") {
+        content = `
+            ${heading(
+                "Our portfolio",
+                "Work that speaks for itself",
+                "Explore our published projects, browse photographs and videos, and visit completed websites."
+            )}
 
             <div class="grid">
-                ${projects.map(projectCard).join('') ||
-                    '<p>Projects will appear here once published.</p>'}
-            </div>`;
+                ${projects.map(projectCard).join("")
+                    || '<div class="panel">New projects coming soon.</div>'}
+            </div>
+        `;
     }
 
-    if (path === '/about') {
-        body = `
+    // ABOUT
+
+    if (currentPath === "/about") {
+        content = `
             <section class="hero">
                 <div>
-                    ${heading('Behind the pixels', 'Meet TrishPixel Design')}
 
-                    <p>${esc(s.about)}</p>
+                    ${heading(
+                        "Behind the pixels",
+                        "Meet TrishPixel Design"
+                    )}
+
+                    <p>${escape(settings.about)}</p>
 
                     <p>
-                        TrishPixel Design is an independent web
-                        design and development business dedicated
-                        to helping businesses and individuals
-                        establish a strong online presence.
+                        TrishPixel Design is an independent
+                        website development business focused
+                        on helping individuals and businesses
+                        establish a professional digital presence.
                     </p>
 
                     <p>
-                        We focus on creating websites that combine
-                        thoughtful design with useful functionality,
-                        making it easier for businesses to connect
-                        with their customers.
+                        We combine creative design and practical
+                        technology to deliver websites tailored
+                        to the needs of each project.
                     </p>
+
+                    ${contactButtons(settings)}
                 </div>
 
-                ${illustration('about', 'Website development illustration')}
+                <img class="about-image"
+                     src="${photos.workspace}"
+                     alt="Illustrative web development workspace">
             </section>
 
             <section class="about-section">
 
-                ${illustration('redesign', 'Website redesign illustration')}
+                <img class="about-image"
+                     src="${photos.planning}"
+                     alt="Illustrative business planning session"
+                     loading="lazy">
 
                 <div>
-                    <h2>Our approach</h2>
+                    <div class="eyebrow">Our approach</div>
+
+                    <h2>Technology built around people.</h2>
 
                     <p>
-                        Every business has a different story.
-                        We begin by understanding your requirements,
-                        your brand and the people you want to reach.
+                        We believe a website should do more than
+                        simply look good. It should help people
+                        understand your business, find information
+                        easily and communicate with you.
                     </p>
 
                     <p>
-                        Our goal is to create attractive,
-                        responsive websites that are straightforward
-                        to use and support your business needs.
-                    </p>
-
-                    <p>
-                        From business websites and online stores
-                        to redesigns and maintenance, we aim to
-                        provide practical digital solutions.
+                        Our approach begins with understanding
+                        your requirements. From the first
+                        consultation through design and
+                        development, we work toward a website
+                        that reflects your business identity.
                     </p>
                 </div>
+
             </section>
 
-            <h2>How we work</h2>
-
-            <div class="grid">
-                <article class="panel">
-                    <small class="eyebrow">01</small>
-                    <h3>Discovery</h3>
-                    <p>
-                        We discuss your ideas, goals, budget
-                        and website requirements.
-                    </p>
-                </article>
-
-                <article class="panel">
-                    <small class="eyebrow">02</small>
-                    <h3>Design and development</h3>
-                    <p>
-                        We create the agreed design and functionality
-                        and invite your feedback.
-                    </p>
-                </article>
-
-                <article class="panel">
-                    <small class="eyebrow">03</small>
-                    <h3>Review and launch</h3>
-                    <p>
-                        We review the website, test the agreed
-                        features and coordinate its launch.
-                    </p>
-                </article>
-            </div>
-
-            <div class="cta">
-                <h2>Let's build something together.</h2>
-                <a class="btn" href="/contact">Contact TrishPixel</a>
-            </div>`;
-    }
-
-    if (path === '/reviews') {
-        body = `
-            ${heading('Customer experiences', 'Client reviews')}
-
-            ${reviews.map(review => `
-                <article class="line">
-                    <strong style="color:#23723e">
-                        ${'★'.repeat(review.rating)}
-                    </strong>
-
-                    <h3>${esc(review.name)}</h3>
-                    <p>${esc(review.body)}</p>
-                </article>
-            `).join('') || '<p>No published reviews yet.</p>'}
-
-            <h2>Leave a review</h2>
-
-            ${form('review',
-                field('name') +
-                `<label>Rating
-                    <select name="rating">
-                        ${[5,4,3,2,1].map(n =>
-                            `<option value="${n}">${n} stars</option>`
-                        ).join('')}
-                    </select>
-                </label>` +
-                area('body'),
-                'Submit review'
-            )}
-
-            <p>
-                Approved reviews and your name will be publicly visible.
-                <a href="/privacy">Privacy policy</a>
-            </p>`;
-    }
-
-    if (path === '/contact') {
-        body = `
-            ${heading('Let us help you', 'Contact us')}
-
-            <div class="grid">
+            <section class="about-section">
                 <div>
-                    <h2>Tell us about your project</h2>
+                    <div class="eyebrow">Our mission</div>
+
+                    <h2>Helping businesses grow online.</h2>
 
                     <p>
-                        Whether you need a new website or want to
-                        improve an existing one, get in touch.
+                        Our mission is to make professional
+                        website development accessible and
+                        understandable.
                     </p>
-
-                    <h3>Business contact details</h3>
-                    <p>${contactLinks(s)}</p>
 
                     <p>
-                        <a class="btn" href="https://wa.me/27834771997"
-                           target="_blank" rel="noopener noreferrer">
-                            Chat on WhatsApp
-                        </a>
+                        Whether you require a business website,
+                        online store or management system,
+                        we focus on clear communication,
+                        usability and the agreed project goals.
                     </p>
+
                 </div>
 
-                ${form('enquiry',
-                    field('name') +
-                    field('email', '', 'email') +
-                    area('message'),
-                    'Send enquiry'
-                )}
+                <img class="about-image"
+                     src="${photos.website}"
+                     alt="Illustrative website design workspace"
+                     loading="lazy">
+            </section>
+
+            <div class="section-heading">
+                <h2>How we work</h2>
             </div>
 
-            <p>
-                By submitting an enquiry, you acknowledge our
-                <a href="/privacy">privacy policy</a>.
-            </p>`;
+            <div class="grid">
+                ${[
+                    ["01", "Discover", "We discuss your ideas, requirements, budget and goals."],
+                    ["02", "Design & develop", "We design and build the agreed website features."],
+                    ["03", "Review & launch", "We review the website together, test the agreed functionality and coordinate launch."]
+                ].map(([number, title, description]) => `
+                    <div class="panel">
+                        <div class="eyebrow">${number}</div>
+                        <h3>${title}</h3>
+                        <p>${description}</p>
+                    </div>
+                `).join("")}
+            </div>
+
+            <small class="photo-credit">
+                Photographs are illustrative and do not depict
+                our actual staff or offices.
+            </small>
+
+            <div class="cta">
+                <h2>Have a project in mind?</h2>
+                <a class="btn" href="/contact">Let's talk →</a>
+            </div>
+        `;
     }
 
-    if (path === '/terms') {
-        body = `
-            ${heading('TrishPixel Design', 'Terms of use')}
+    // REVIEWS
+
+    if (currentPath === "/reviews") {
+        content = `
+            ${heading(
+                "Customer feedback",
+                "What our clients say",
+                "Read published reviews or share your own experience with TrishPixel Design."
+            )}
+
+            <div class="grid">
+
+                ${reviews.map(review => `
+                    <article class="review-card">
+
+                        <div class="stars">
+                            ${"★".repeat(Math.max(0, Math.min(5, Number(review.rating) || 0)))}
+                        </div>
+
+                        <h3>${escape(review.name)}</h3>
+                        <p>${escape(review.body)}</p>
+
+                    </article>
+                `).join("") || "<p>No published reviews yet.</p>"}
+
+            </div>
+
+            <section class="panel review-form">
+
+                <h2>Leave a review</h2>
+
+                ${form(
+                    "review-form",
+
+                    field("name") +
+
+                    `<label>
+                        Your rating
+
+                        <select name="rating">
+                            <option value="5">★★★★★ Excellent</option>
+                            <option value="4">★★★★ Very good</option>
+                            <option value="3">★★★ Good</option>
+                            <option value="2">★★ Fair</option>
+                            <option value="1">★ Poor</option>
+                        </select>
+                    </label>` +
+
+                    textarea("body") +
+
+                    `<p class="form-small">
+                        Approved reviews and your name
+                        may appear publicly.
+                    </p>`,
+
+                    "Submit review"
+                )}
+
+            </section>
+        `;
+    }
+
+    // CONTACT
+
+    if (currentPath === "/contact") {
+        content = `
+            ${heading(
+                "Get in touch",
+                "Let's discuss your project",
+                "Have an idea for a website? Tell us what you need and we will discuss your requirements."
+            )}
+
+            <div class="contact-layout">
+
+                <section>
+                    <div class="contact-method">
+                        <h3>Speak to us</h3>
+
+                        <p>
+                            Contact TrishPixel directly to
+                            discuss your website requirements.
+                        </p>
+
+                        <a class="btn"
+                           href="tel:${phoneLink(settings)}">
+                            ☎ Call Us
+                        </a>
+                    </div>
+
+                    <div class="contact-method">
+                        <h3>Send us an email</h3>
+
+                        <p>
+                            Reach us through your preferred
+                            email application.
+                        </p>
+
+                        <a class="btn secondary"
+                           href="mailto:${escape(settings.email)}">
+                            ✉ Email Us
+                        </a>
+                    </div>
+
+                    <div class="contact-method">
+                        <h3>Need assistance?</h3>
+
+                        <p>
+                            TrishBot can guide you around
+                            our website and explain our services.
+                        </p>
+
+                        <button class="secondary"
+                                id="open-help">
+                            🤖 Ask TrishBot
+                        </button>
+                    </div>
+                </section>
+
+                <section class="panel">
+
+                    <h2>Send an enquiry</h2>
+
+                    ${form(
+                        "enquiry-form",
+
+                        field("name") +
+                        field("email", "", "email") +
+                        textarea("message") +
+
+                        `<p class="form-small">
+                            By submitting this form, you acknowledge
+                            our <a href="/privacy">privacy policy</a>.
+                        </p>`,
+
+                        "Send enquiry →"
+                    )}
+
+                </section>
+
+            </div>
+        `;
+    }
+
+    // PRIVATE CONVERSATION
+
+    if (currentPath === "/thread") {
+        const token = new URLSearchParams(location.search)
+            .get("token");
+
+        if (!token) {
+            throw new Error("Conversation link is missing.");
+        }
+
+        const conversation = await api(
+            "thread/" + encodeURIComponent(token)
+        );
+
+        content = `
+            ${heading(
+                "Private conversation",
+                "Your enquiry"
+            )}
+
+            <div class="conversation panel">
+
+                <p>
+                    Welcome, ${escape(conversation.name)}.
+                    Keep this private link to view your replies.
+                </p>
+
+                <button class="secondary" id="copy-link">
+                    Copy conversation link
+                </button>
+
+                <div class="message">
+                    <strong>Your original enquiry</strong>
+                    <p>${escape(conversation.message)}</p>
+                </div>
+
+                ${conversation.messages.map(message => `
+                    <div class="message ${
+                        message.sender === "TrishPixel"
+                            ? "admin-message"
+                            : ""
+                    }">
+
+                        <strong>${escape(message.sender)}</strong>
+
+                        <p>${escape(message.body)}</p>
+
+                        <small>
+                            ${escape(
+                                new Date(message.created_at)
+                                    .toLocaleString("en-ZA")
+                            )}
+                        </small>
+
+                    </div>
+                `).join("")}
+
+                ${form(
+                    "thread-form",
+                    textarea("body"),
+                    "Send reply"
+                )}
+
+            </div>
+        `;
+    }
+
+    // TERMS
+
+    if (currentPath === "/terms") {
+        content = `
+            ${heading("Legal information", "Terms and conditions")}
 
             <article class="legal">
 
                 <h2>Website use</h2>
+
                 <p>
-                    Visitors must use this website lawfully and
-                    must not submit abusive, misleading or
-                    unauthorised content.
+                    This website provides information about
+                    TrishPixel Design and its services.
+                    Visitors must not misuse the website or
+                    submit fraudulent or abusive information.
                 </p>
 
-                <h2>Projects and quotations</h2>
+                <h2>Quotations and agreements</h2>
+
                 <p>
-                    Sending an enquiry is not a binding purchase.
-                    Project scope, pricing, payment milestones,
-                    revisions, delivery and ownership must be
-                    agreed in writing before work begins.
+                    Prices, project scope, timelines, revisions
+                    and payment milestones are agreed with
+                    each customer before development begins.
+                    An enquiry is not a binding purchase.
+                </p>
+
+                <h2>Payments and cancellations</h2>
+
+                <p>
+                    Deposits, cancellations, refunds and ownership
+                    arrangements are governed by the agreed project
+                    terms and applicable law.
                 </p>
 
                 <h2>Hosting and maintenance</h2>
+
                 <p>
-                    Third-party hosting and domain charges and
-                    maintenance arrangements will be specified
-                    in the relevant project agreement.
+                    Hosting, domains and ongoing maintenance
+                    may require separate arrangements.
+                    These will be discussed during the quotation
+                    process.
                 </p>
 
-                <h2>Cancellations and refunds</h2>
+                <h2>Customer responsibilities</h2>
+
                 <p>
-                    Cancellation, refund and support arrangements
-                    are subject to the project agreement and
-                    applicable South African consumer law.
-                    Nothing here excludes rights that cannot
-                    lawfully be waived.
+                    Customers are responsible for providing accurate
+                    information and ensuring they have permission
+                    to use supplied content, images and branding.
                 </p>
 
-                <h2>Contact information</h2>
-                <p>${contactLinks(s)}</p>
+                <h2>Contact our company</h2>
 
-            </article>`;
+                ${contactButtons(settings)}
+
+            </article>
+        `;
     }
 
-    if (path === '/privacy') {
-        body = `
-            ${heading('Your information', 'Privacy policy')}
+    // PRIVACY POLICY
+
+    if (currentPath === "/privacy") {
+        content = `
+            ${heading("Legal information", "Privacy policy")}
 
             <article class="legal">
 
                 <h2>Information we collect</h2>
+
                 <p>
-                    We collect names, email addresses, project
-                    enquiries, conversation replies and reviews
-                    submitted through our website.
+                    We collect information provided through
+                    enquiries and reviews, including names,
+                    email addresses, messages and ratings.
+                </p>
+
+                <h2>How we use information</h2>
+
+                <p>
+                    Information is used to respond to enquiries,
+                    manage customer relationships and operate
+                    the website.
                 </p>
 
                 <h2>Website analytics</h2>
+
                 <p>
-                    A browser-generated identifier is saved locally
-                    to count website visitors and prevent duplicate
-                    project likes.
+                    This website locally stores a randomly generated
+                    browser identifier to estimate visits and prevent
+                    duplicate project likes.
                 </p>
 
-                <h2>How information is used</h2>
+                <h2>Third-party services</h2>
+
                 <p>
-                    Information is used to respond to enquiries,
-                    communicate about projects, moderate reviews
-                    and understand website activity.
-                    Approved reviews are publicly displayed.
+                    We use Render for website hosting, Supabase
+                    for database and media storage, and Brevo
+                    for email notifications when configured.
+                    Illustrative photographs may load from Pexels.
                 </p>
 
-                <h2>Data storage and access</h2>
+                <h2>Private conversations</h2>
+
                 <p>
-                    Our website uses Render for hosting and
-                    Supabase for database and media storage.
-                    Customer enquiries are accessible to authorised
-                    administrators. Your private conversation link
-                    should not be shared with others.
+                    Enquiry conversation links should be kept
+                    private. Anyone with the link may be able
+                    to view the associated conversation.
                 </p>
 
-                <h2>Retention and your rights</h2>
+                <h2>Website assistant</h2>
+
                 <p>
-                    Information is retained as needed for enquiries,
-                    business records and applicable obligations.
-                    You may request access, correction or deletion
-                    of your information, subject to applicable law.
+                    TrishBot is a predefined website help assistant.
+                    It does not send questions to an external AI
+                    provider. Avoid entering confidential information.
                 </p>
 
-                <h2>Privacy enquiries</h2>
-                <p>${contactLinks(s)}</p>
+                <h2>Your information</h2>
+
                 <p>
-                    You may also contact the South African
-                    <a href="https://inforegulator.org.za/">
-                        Information Regulator
-                    </a>.
+                    You may contact us about accessing, correcting
+                    or requesting deletion of your personal
+                    information, subject to applicable law.
                 </p>
 
-            </article>`;
+                ${contactButtons(settings)}
+
+            </article>
+        `;
     }
 
-    if (path === '/thread') {
-        const key = new URLSearchParams(location.search).get('token');
-        const thread = await api('thread/' + encodeURIComponent(key));
+    publicLayout(settings, content);
 
-        body = `
-            ${heading('Private conversation', 'Your enquiry')}
+    // REGISTER VISIT
 
-            <p>${esc(thread.message)}</p>
+    api("visit", { visitor }).catch(() => {});
 
-            ${thread.messages.map(message => `
-                <div class="thread">
-                    <strong>${esc(message.sender)}</strong>
-                    <p>${esc(message.body)}</p>
-                </div>
-            `).join('')}
+    // PROJECT LIKES
 
-            ${form('thread', area('body'), 'Send reply')}
-
-            <p>
-                Bookmark this private link so you can read future replies.
-            </p>`;
-    }
-
-    root.innerHTML = `
-        <header>
-            ${brand(s.name)}
-            <nav>${links(nav)}</nav>
-        </header>
-
-        <main>
-            ${path === '/' ? '' : back(
-                path === '/thread' ? '/contact' : '/',
-                path === '/thread' ? 'Back to contact' : 'Back to home'
-            )}
-
-            ${body}
-        </main>
-
-        <footer>
-            <div>
-                ${brand(s.name)}
-                <p>${contactLinks(s)}</p>
-            </div>
-
-            <div class="footer-links">
-                <a href="/terms">Terms of use</a>
-                <a href="/privacy">Privacy policy</a>
-                <a href="/admin">Admin</a>
-            </div>
-
-            <small>
-                © ${new Date().getFullYear()} ${esc(s.name)}
-            </small>
-        </footer>`;
-
-    startGalleries();
-
-    api('visit', { visitor }).catch(() => {});
-
-    document.querySelectorAll('[data-like]').forEach(button => {
+    document.querySelectorAll("[data-like]").forEach(button => {
         button.onclick = async () => {
+            button.disabled = true;
+
             try {
-                await api('like', {
+                await api("like", {
                     visitor,
                     project: button.dataset.like
                 });
 
+                notify("Thank you for liking our project!");
+
                 await publicPage();
-                note('Thank you for supporting our work!');
+
             } catch (error) {
-                note(error.message);
+                notify(error.message);
+                button.disabled = false;
             }
         };
     });
 
-    bind('review', async (data, form) => {
-        await api('review', data);
-        form.reset();
-        note('Your review has been submitted for approval.');
+    // REVIEW SUBMISSION
+
+    bindForm("review-form", async (values, element) => {
+        await api("review", values);
+
+        element.reset();
+
+        notify("Thank you! Your review is awaiting approval.");
     });
 
-    bind('enquiry', async data => {
-        const result = await api('enquiry', data);
-        location.href = '/thread?token=' +
-            encodeURIComponent(result.token);
+    // ENQUIRY SUBMISSION
+
+    bindForm("enquiry-form", async values => {
+        const result = await api("enquiry", values);
+
+        sessionStorage.setItem(
+            "enquiryNotice",
+            result.emailSent
+                ? "Enquiry saved and email notification submitted."
+                : "Enquiry saved. Email notification is currently unavailable."
+        );
+
+        window.location.href =
+            "/thread?token=" + encodeURIComponent(result.token);
     });
 
-    bind('thread', async data => {
-        const key = new URLSearchParams(location.search).get('token');
-        await api('thread/' + encodeURIComponent(key), data);
+    // CUSTOMER REPLY
+
+    bindForm("thread-form", async values => {
+        const token = new URLSearchParams(location.search)
+            .get("token");
+
+        const result = await api(
+            "thread/" + encodeURIComponent(token),
+            values
+        );
+
         await publicPage();
-        note('Reply sent.');
+
+        notify(result.emailSent
+            ? "Reply saved and email notification submitted."
+            : "Reply saved. Email notification could not be sent.");
+    });
+
+    document.getElementById("copy-link")
+        ?.addEventListener("click", async () => {
+            try {
+                await navigator.clipboard.writeText(location.href);
+
+                notify("Private conversation link copied.");
+            } catch {
+                notify("Copy the private link from your address bar.");
+            }
+        });
+
+    document.getElementById("open-help")
+        ?.addEventListener("click", () => {
+            document.querySelector(".bot-launcher")?.click();
+        });
+
+    if (currentPath === "/thread") {
+        const message = sessionStorage.getItem("enquiryNotice");
+
+        if (message) {
+            notify(message);
+
+            sessionStorage.removeItem("enquiryNotice");
+        }
+    }
+}
+
+// =====================================
+// TRISHBOT WEBSITE ASSISTANT
+// =====================================
+
+function createTrishBot(settings) {
+    if (document.getElementById("trishbot")) return;
+
+    const bot = document.createElement("div");
+
+    bot.id = "trishbot";
+
+    bot.innerHTML = `
+        <button class="bot-launcher"
+                type="button"
+                aria-expanded="false">
+
+            <span class="robot-icon">🤖</span>
+            Chat with us
+
+        </button>
+
+        <section class="chat-window" hidden>
+
+            <div class="chat-header">
+
+                <span class="robot-icon">🤖</span>
+
+                <div>
+                    <strong>TrishBot</strong>
+                    <small>● Company assistant</small>
+                </div>
+
+                <button class="chat-close"
+                        type="button"
+                        aria-label="Close chat">×</button>
+
+            </div>
+
+            <div class="chat-messages"
+                 role="log"
+                 aria-live="polite"></div>
+
+            <div class="quick-questions">
+                <button type="button">Services</button>
+                <button type="button">Pricing</button>
+                <button type="button">Portfolio</button>
+                <button type="button">Contact</button>
+            </div>
+
+            <form class="chat-form">
+
+                <input
+                    name="question"
+                    placeholder="Ask TrishBot..."
+                    aria-label="Your question"
+                    autocomplete="off"
+                    maxlength="400"
+                    required
+                >
+
+                <button type="submit"
+                        aria-label="Send message">➤</button>
+
+            </form>
+
+            <div class="chat-disclaimer">
+                Automated company assistant.
+                Please don't enter private information.
+            </div>
+
+        </section>
+    `;
+
+    document.body.appendChild(bot);
+
+    const launcher = bot.querySelector(".bot-launcher");
+    const windowBox = bot.querySelector(".chat-window");
+    const messages = bot.querySelector(".chat-messages");
+    const input = bot.querySelector("input");
+
+    const fallback = {
+        text:
+            "I'm sorry, I can only provide information about TrishPixel Design and our website. Please contact the ICT department or company manager for further assistance.",
+        link: "/contact",
+        label: "Contact our team"
+    };
+
+    const knowledge = [
+        {
+            pattern: /^(hi|hello|hey|good morning|good afternoon)$/,
+            text:
+                "Hello! Welcome to TrishPixel Design. How can I help you find information about our company?"
+        },
+        {
+            pattern: /^(services|what services do you offer|what do you do|what services are available)$/,
+
+            text:
+                "Our current services include: " +
+                String(settings.services || "")
+                    .split("\n")
+                    .filter(Boolean)
+                    .join(", ") +
+                ". Visit our Services page for more information.",
+
+            link: "/services",
+            label: "Explore services"
+        },
+        {
+            pattern: /^(pricing|prices|price|cost|quote|quotation|how much|how much does a website cost|how much is a website|i need a quote)$/,
+
+            text:
+                "Website prices depend on your requirements, number of pages and functionality. Submit an enquiry for a personalised quotation.",
+
+            link: "/contact",
+            label: "Request a quotation"
+        },
+        {
+            pattern: /^(portfolio|projects|previous work|show me your work|where can i see your work|your work)$/,
+
+            text:
+                "Our Portfolio page contains published projects, screenshots, videos and website links. You can also like projects you enjoy.",
+
+            link: "/portfolio",
+            label: "View portfolio"
+        },
+        {
+            pattern: /^(contact|call|phone|email|contact details|how can i contact you|how do i contact you)$/,
+
+            text:
+                "Use the Call Us or Email Us buttons on our Contact page, or send an enquiry directly through our website.",
+
+            link: "/contact",
+            label: "Contact TrishPixel"
+        },
+        {
+            pattern: /^(about|company|who are you|what is trishpixel|who is trishpixel|about trishpixel)$/,
+
+            text:
+                "TrishPixel Design is an independent website design and development business. We help businesses and individuals build a professional digital presence.",
+
+            link: "/about",
+            label: "About our company"
+        },
+        {
+            pattern: /^(reviews|ratings|feedback|how do i leave a review)$/,
+
+            text:
+                "Visit our Reviews page to rate your experience and submit feedback. Reviews are checked before publication.",
+
+            link: "/reviews",
+            label: "Customer reviews"
+        },
+        {
+            pattern: /^(enquiry|enquiries|how do i send an enquiry|how do i check my enquiry|send a message)$/,
+
+            text:
+                "Submit the enquiry form on our Contact page. Save the private conversation link provided after submitting so you can view your replies.",
+
+            link: "/contact",
+            label: "Send an enquiry"
+        },
+        {
+            pattern: /^(how long|delivery|delivery time|how long does a website take|time frame)$/,
+
+            text:
+                "Development time depends on the project scope and content requirements. Our team will discuss an expected timeline during your consultation.",
+
+            link: "/contact",
+            label: "Discuss your project"
+        },
+        {
+            pattern: /^(payment|payments|deposit|refund|refunds|payment terms)$/,
+
+            text:
+                "Payment arrangements, deposits and costs are agreed with each customer. Please contact our manager for confirmation.",
+
+            link: "/contact",
+            label: "Contact our manager"
+        },
+        {
+            pattern: /^(terms|terms and conditions|terms of use)$/,
+
+            text:
+                "Our Terms and Conditions explain our general website and service arrangements.",
+
+            link: "/terms",
+            label: "Read our terms"
+        },
+        {
+            pattern: /^(privacy|privacy policy|my data)$/,
+
+            text:
+                "Our Privacy Policy explains how we handle enquiries, reviews and visitor information.",
+
+            link: "/privacy",
+            label: "Read privacy policy"
+        },
+        {
+            pattern: /^(home|homepage|back to home)$/,
+
+            text:
+                "Visit the homepage to explore TrishPixel Design and our main services.",
+
+            link: "/",
+            label: "Go to homepage"
+        },
+        {
+            pattern: /^(admin|admin login|admin password|password)$/,
+
+            text:
+                "The administration area is restricted to authorised staff. Please contact the company manager for assistance."
+        },
+        {
+            pattern: /^(thanks|thank you|thank you very much)$/,
+
+            text:
+                "You're welcome! Thank you for visiting TrishPixel Design."
+        }
+    ];
+
+    function addMessage(text, role, link, label) {
+        const message = document.createElement("div");
+
+        message.className = "chat-bubble " + role;
+        message.textContent = text;
+
+        if (link) {
+            const anchor = document.createElement("a");
+
+            anchor.href = link;
+            anchor.textContent = label || "Learn more";
+
+            message.appendChild(anchor);
+        }
+
+        messages.appendChild(message);
+
+        while (messages.children.length > 50) {
+            messages.firstElementChild.remove();
+        }
+
+        messages.scrollTop = messages.scrollHeight;
+    }
+
+    addMessage(
+        "Hi! 👋 I'm TrishBot. I can help you understand our services, explore our website and contact TrishPixel Design. How may I help you?",
+        "bot"
+    );
+
+    function send(question) {
+        const text = String(question).trim().slice(0, 400);
+
+        if (!text) return;
+
+        addMessage(text, "user");
+
+        const normalized = text
+            .toLowerCase()
+            .replace(/[?!.]+$/, "")
+            .replace(/\s+/g, " ");
+
+        const answer = knowledge.find(
+            item => item.pattern.test(normalized)
+        ) || fallback;
+
+        addMessage(
+            answer.text,
+            "bot",
+            answer.link,
+            answer.label
+        );
+
+        input.value = "";
+    }
+
+    function openChat() {
+        windowBox.hidden = false;
+        launcher.hidden = true;
+
+        launcher.setAttribute("aria-expanded", "true");
+
+        input.focus();
+    }
+
+    function closeChat() {
+        windowBox.hidden = true;
+        launcher.hidden = false;
+
+        launcher.setAttribute("aria-expanded", "false");
+
+        launcher.focus();
+    }
+
+    launcher.onclick = openChat;
+
+    bot.querySelector(".chat-close").onclick = closeChat;
+
+    bot.querySelector(".chat-form").onsubmit = event => {
+        event.preventDefault();
+
+        send(input.value);
+    };
+
+    bot.querySelectorAll(".quick-questions button")
+        .forEach(button => {
+            button.onclick = () => send(button.textContent);
+        });
+
+    bot.addEventListener("keydown", event => {
+        if (event.key === "Escape") closeChat();
     });
 }
 
-// ADMIN LOGIN AND DASHBOARD
+// =====================================
+// ADMIN DASHBOARD NAVIGATION
+// =====================================
+
+const adminNavigation = [
+    ["/admin", "▦ Dashboard"],
+    ["/admin/projects", "▣ Projects"],
+    ["/admin/enquiries", "✉ Enquiries"],
+    ["/admin/reviews", "☆ Reviews"],
+    ["/admin/likes", "♡ Project likes"],
+    ["/admin/analytics", "▥ Analytics"],
+    ["/admin/settings", "⚙ Settings"]
+];
+
+function adminLayout(content, title) {
+    root.innerHTML = `
+        <div class="admin-layout">
+
+            <aside class="sidebar">
+
+                ${brand("TrishPixel Admin")}
+
+                <div class="sidebar-label">Workspace</div>
+
+                <nav>
+                    ${navLinks(adminNavigation)}
+                </nav>
+
+                <div class="sidebar-label">Website</div>
+
+                <nav>
+                    <a href="/">↗ Visit website</a>
+                </nav>
+
+            </aside>
+
+            <main class="admin-main">
+
+                <div class="admin-topbar">
+                    <span>Administration / ${escape(title)}</span>
+
+                    <button class="secondary"
+                            id="logout">
+                        Sign out
+                    </button>
+                </div>
+
+                ${back(
+                    currentPath === "/admin" ? "/" : "/admin",
+                    currentPath === "/admin"
+                        ? "Back to website"
+                        : "Back to dashboard"
+                )}
+
+                <div class="admin-title">
+
+                    <div class="eyebrow">
+                        TrishPixel management
+                    </div>
+
+                    <h1>${escape(title)}</h1>
+
+                </div>
+
+                ${content}
+
+            </main>
+
+        </div>
+    `;
+
+    document.getElementById("logout").onclick = () => {
+        sessionStorage.removeItem("adminToken");
+
+        window.location.href = "/admin";
+    };
+}
+
+function visitorChart(visits) {
+    const days = Array.from({ length: 7 }, (_, index) => {
+        const date = new Date(
+            Date.now() - (6 - index) * 86400000
+        );
+
+        return {
+            key: date.toISOString().slice(0, 10),
+
+            label: date.toLocaleDateString("en-ZA", {
+                weekday: "short",
+                timeZone: "UTC"
+            })
+        };
+    });
+
+    const counts = days.map(day =>
+        visits.filter(visit => visit.day === day.key).length
+    );
+
+    const maximum = Math.max(1, ...counts);
+
+    return `
+        <div class="chart-grid">
+            ${days.map((day, index) => `
+                <div class="chart-column">
+
+                    <small>${counts[index]}</small>
+
+                    <div class="chart-bar"
+                         style="height:${counts[index] / maximum * 78}%">
+                    </div>
+
+                    <small>${day.label}</small>
+
+                </div>
+            `).join("")}
+        </div>
+    `;
+}
+
+// =====================================
+// ADMIN LOGIN
+// =====================================
+
+function loginPage() {
+    root.innerHTML = `
+        <main class="login-panel">
+
+            ${back("/", "Back to website")}
+
+            ${brand()}
+
+            <div class="eyebrow">Authorised staff only</div>
+
+            <h1>Welcome back.</h1>
+
+            <p>Sign in to manage TrishPixel Design.</p>
+
+            ${form(
+                "login-form",
+                field("email", "", "email") +
+                field("password", "", "password"),
+                "Sign in"
+            )}
+
+        </main>
+    `;
+
+    bindForm("login-form", async values => {
+        const result = await api("login", values);
+
+        adminToken = result.token;
+
+        sessionStorage.setItem("adminToken", adminToken);
+
+        window.location.href = "/admin";
+    });
+}
+
+// =====================================
+// ADMIN PAGES
+// =====================================
 
 async function adminPage() {
-
-    if (!token) {
-        root.innerHTML = `
-            <main class="login-page">
-                ${back('/', 'Back to website')}
-                ${brand('TrishPixel Design')}
-                ${heading('Private workspace', 'Admin login')}
-
-                ${form('login',
-                    field('email', '', 'email') +
-                    field('password', '', 'password'),
-                    'Sign in'
-                )}
-            </main>`;
-
-        bind('login', async data => {
-            token = (await api('login', data)).token;
-            sessionStorage.setItem('adminToken', token);
-            location.href = '/admin';
-        });
-
+    if (!adminToken) {
+        loginPage();
         return;
     }
 
-    let d;
+    let data;
 
     try {
-        d = await api('admin/data');
+        data = await api("admin/data");
+
     } catch (error) {
-        if (error.message.includes('401') ||
-            error.message.includes('403')) {
-            sessionStorage.removeItem('adminToken');
-            token = '';
-            return adminPage();
+        if ([401, 403].includes(error.status)) {
+            sessionStorage.removeItem("adminToken");
+
+            adminToken = "";
+
+            loginPage();
+            return;
         }
 
         throw error;
     }
 
-    const s = d.settings[0];
-    const page = path.split('/')[2] || 'dashboard';
+    const settings = data.settings[0] || {};
+    const page = currentPath.split("/")[2] || "dashboard";
 
-    const visitors = new Set(
-        d.visits.map(visit => visit.visitor)
+    const uniqueVisitors = new Set(
+        data.visits.map(visit => visit.visitor)
     ).size;
 
-    const average = d.reviews.length
-        ? (d.reviews.reduce((sum, r) => sum + r.rating, 0) /
-            d.reviews.length).toFixed(1)
-        : '—';
-
-    let body = page === 'dashboard'
-        ? back('/', 'Back to website')
-        : back('/admin', 'Back to dashboard');
-
-    body += heading(
-        'Management workspace',
-        page === 'dashboard'
-            ? 'Overview'
-            : page.charAt(0).toUpperCase() + page.slice(1)
+    const approvedReviews = data.reviews.filter(
+        review => review.approved
     );
 
-    function bars() {
-        const days = Array.from({ length: 7 }, (_, i) =>
-            new Date(Date.now() - (6 - i) * 86400000)
-                .toISOString().slice(0, 10)
-        );
+    const averageRating = approvedReviews.length
 
-        const counts = days.map(day =>
-            d.visits.filter(visit => visit.day === day).length
-        );
+        ? (
+            approvedReviews.reduce(
+                (total, review) => total + Number(review.rating), 0
+            ) / approvedReviews.length
+        ).toFixed(1)
 
-        return days.map((day, i) => `
-            <div class="bar">
-                <small>${day}</small>
-                <i style="width:${
-                    counts[i] / Math.max(1, ...counts) * 65
-                }%"></i>
-                ${counts[i]}
-            </div>
-        `).join('');
-    }
+        : "—";
 
-    if (page === 'dashboard') {
-        body += `
-            <p>Welcome back, Trish. Here is your business activity.</p>
+    const enquiries = [...data.enquiries].sort(
+        (a, b) => String(b.created_at)
+            .localeCompare(String(a.created_at))
+    );
 
-            <div class="grid">
+    let content = "";
+    let title = "";
+
+    // DASHBOARD
+
+    if (page === "dashboard") {
+        title = "Dashboard";
+
+        const today = new Date().toISOString().slice(0, 10);
+
+        const visitorsToday = data.visits.filter(
+            visit => visit.day === today
+        ).length;
+
+        const pending = data.reviews.filter(
+            review => !review.approved
+        ).length;
+
+        content = `
+            <p>
+                Welcome back! Here's an overview
+                of your website activity.
+            </p>
+
+            <div class="metrics">
+
                 ${[
-                    ['Website visitors', visitors, '/admin/analytics',
-                        'Unique browsers'],
-                    ['Total enquiries', d.enquiries.length,
-                        '/admin/enquiries', 'Open inbox'],
-                    ['Project likes', d.likes.length, '/admin/likes',
-                        'View engagement'],
-                    ['Average rating', average, '/admin/reviews',
-                        'Manage feedback']
-                ].map(([name, value, url, description]) => `
+                    ["Website visitors", uniqueVisitors, "/admin/analytics", "View analytics"],
+                    ["Visitors today", visitorsToday, "/admin/analytics", "Today's activity"],
+                    ["Enquiries", enquiries.length, "/admin/enquiries", "Open inbox"],
+                    ["Average rating", averageRating, "/admin/reviews", "Customer feedback"],
+                    ["Published projects", data.projects.length, "/admin/projects", "Manage portfolio"],
+                    ["Project likes", data.likes.length, "/admin/likes", "View engagement"],
+                    ["Pending reviews", pending, "/admin/reviews", "Review requests"]
+                ].map(([label, value, url, subtitle]) => `
                     <a class="metric" href="${url}">
-                        <small>${name}</small>
+
+                        <small>${label}</small>
+
                         <strong>${value}</strong>
-                        <span>${description} →</span>
+
+                        <span>${subtitle} →</span>
+
                     </a>
-                `).join('')}
+                `).join("")}
+
             </div>
 
-            <div class="quick-actions">
-                <a class="btn" href="/admin/projects?new=1">
-                    + Add new project
+            <div class="actions">
+
+                <a class="btn" href="/admin/projects">
+                    + Add project
                 </a>
 
-                <a class="secondary btn" href="/admin/enquiries">
-                    Read enquiries
+                <a class="btn secondary" href="/admin/enquiries">
+                    Customer enquiries
                 </a>
 
-                <a class="secondary btn" href="/admin/settings">
-                    Edit website
+                <a class="btn secondary" href="/admin/settings">
+                    Website settings
                 </a>
+
             </div>
 
-            <section class="panel">
-                <h2>Visitor activity</h2>
-                <p>Last seven days</p>
-                ${bars()}
-            </section>
+            <div class="dashboard-panels">
 
-            <h2>Recent enquiries</h2>
+                <section class="panel">
+                    <h3>Website activity</h3>
 
-            ${d.enquiries.slice().sort(
-                (a, b) => b.created_at.localeCompare(a.created_at)
-            ).slice(0, 5).map(enquiry => `
-                <div class="line">
-                    <strong>${esc(enquiry.name)}</strong>
-                    <p>${esc(enquiry.message.slice(0, 100))}</p>
-                </div>
-            `).join('') || '<p>No enquiries yet.</p>'}
+                    <p>Daily browser visits over the last seven days.</p>
 
-            <a href="/admin/enquiries">View all enquiries →</a>`;
-    }
+                    ${visitorChart(data.visits)}
+                </section>
 
-    if (page === 'analytics') {
-        body += `
-            <div class="panel">
-                <h2>${visitors} unique browsers</h2>
-                <p>Website activity for the past seven days.</p>
-                ${bars()}
-                <small>
-                    Visitor counts identify browsers, not individual people.
-                </small>
-            </div>`;
-    }
+                <section class="panel">
 
-    if (page === 'projects') {
-        const editId = new URLSearchParams(location.search).get('edit');
-        const project = d.projects.find(p => p.id === editId) || {};
+                    <h3>Recent enquiries</h3>
 
-        body += `
-            <h2>${project.id ? 'Edit project' : 'Add a project'}</h2>
+                    ${enquiries.slice(0, 5).map(enquiry => `
+                        <div class="record">
 
-            ${form('project',
-                `<input type="hidden" name="id"
-                    value="${esc(project.id || '')}">` +
-                field('title', project.title) +
-                area('description', project.description) +
-                field('url', project.url, 'url') +
+                            <strong>${escape(enquiry.name)}</strong>
 
-                `<h3>Project media gallery</h3>
-                <p>
-                    Select up to 20 images or videos.
-                    Each file can be up to 50 MB.
-                    Uncheck existing items to remove them
-                    from the project gallery.
-                </p>
+                            <p>${escape(enquiry.message.slice(0, 90))}</p>
 
-                ${galleryItems(project).map((m, i) => `
-                    <label class="keep-media">
-                        <input type="checkbox" name="keep"
-                               value="${i}" checked>
-                        ${m.kind === 'video' ? 'Video' : 'Image'} ${i + 1}
-                    </label>
-                `).join('')}
+                            <a href="/admin/enquiries?open=${escape(enquiry.id)}">
+                                Open conversation →
+                            </a>
 
-                <label>Upload pictures or videos
-                    <input type="file" name="files" multiple
-                      accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
-                </label>`, 'Save project'
-            )}
+                        </div>
+                    `).join("") || "<p>No enquiries yet.</p>"}
 
-            <h2>Published projects</h2>
+                </section>
 
-            ${d.projects.map(project => `
-                <div class="line">
-                    <h3>${esc(project.title)}</h3>
-                    <p>${galleryItems(project).length} media files</p>
-
-                    <div class="actions">
-                        <a class="secondary btn"
-                           href="?edit=${esc(project.id)}">Edit</a>
-
-                        <button class="secondary"
-                          data-delete="${esc(project.id)}">
-                            Delete
-                        </button>
-                    </div>
-                </div>
-            `).join('') || '<p>No projects yet.</p>'}`;
-    }
-
-    if (page === 'enquiries') {
-        body += d.enquiries.slice().sort(
-            (a, b) => b.created_at.localeCompare(a.created_at)
-        ).map(enquiry => `
-            <section class="panel">
-                <h2>${esc(enquiry.name)}</h2>
-                <small>${esc(enquiry.email)}</small>
-                <p>${esc(enquiry.message)}</p>
-
-                ${d.messages.filter(
-                    message => message.enquiry === enquiry.id
-                ).sort((a, b) =>
-                    a.created_at.localeCompare(b.created_at)
-                ).map(message => `
-                    <div class="thread">
-                        <strong>${esc(message.sender)}</strong>
-                        <p>${esc(message.body)}</p>
-                    </div>
-                `).join('')}
-
-                ${form('reply-' + enquiry.id,
-                    area('body'), 'Send reply')}
-            </section>
-            <br>
-        `).join('') || '<p>No enquiries yet.</p>';
-    }
-
-    if (page === 'reviews') {
-        body += d.reviews.map(review => `
-            <article class="line">
-                <strong>${esc(review.name)} · ${review.rating}/5</strong>
-                <p>${esc(review.body)}</p>
-
-                <button data-review="${esc(review.id)}"
-                        data-approved="${!review.approved}">
-                    ${review.approved ? 'Hide review' : 'Approve review'}
-                </button>
-            </article>
-        `).join('') || '<p>No reviews yet.</p>';
-    }
-
-    if (page === 'likes') {
-        body += d.projects.map(project => `
-            <div class="line">
-                <h3>${esc(project.title)}</h3>
-
-                <p>
-                    ♡ ${d.likes.filter(
-                        like => like.project === project.id
-                    ).length} likes
-                </p>
             </div>
-        `).join('') || '<p>No projects yet.</p>';
+        `;
     }
 
-    if (page === 'settings') {
-        body += `
-            <p>Manage the public information displayed on your website.</p>
+    // PROJECT MANAGEMENT
 
-            ${form('settings',
-                field('name', s.name) +
-                field('tagline', s.tagline) +
-                area('about', s.about) +
-                area('services', s.services) +
-                field('phone', s.phone || '0834771997', 'tel') +
-                field('email', s.email || 'madakabull@gmail.com', 'email')
-            )}`;
-    }
+    if (page === "projects") {
+        title = "Portfolio management";
 
-    root.innerHTML = `
-        <div class="admin">
-            <aside>
-                ${brand(s.name)}
+        const editId = new URLSearchParams(location.search)
+            .get("edit");
 
-                <nav>${links(adminNav)}</nav>
-
-                <a href="/">View website ↗</a>
-
-                <p>
-                    <button id="logout" class="secondary">
-                        Sign out
-                    </button>
-                </p>
-            </aside>
-
-            <main>${body}</main>
-        </div>`;
-
-    document.querySelector('#logout').onclick = () => {
-        sessionStorage.removeItem('adminToken');
-        location.href = '/admin';
-    };
-
-    bind('project', async (data, form) => {
-        const existing = d.projects.find(
-            project => project.id === data.id
+        const project = data.projects.find(
+            item => item.id === editId
         ) || {};
 
-        const existingItems = galleryItems(existing);
+        const existingMedia = galleryItems(project);
 
-        const kept = [...form.querySelectorAll(
-            '[name="keep"]:checked'
-        )].map(item => existingItems[Number(item.value)]);
+        content = `
+            <section class="panel admin-section">
 
-        const files = [...form.elements.files.files];
+                <h2>${project.id ? "Edit project" : "Add new project"}</h2>
 
-        if (kept.length + files.length > 20) {
-            throw new Error('Maximum 20 files per project.');
-        }
+                <p>
+                    Upload photographs and videos of your work.
+                    You may add up to 20 media files per project.
+                </p>
 
-        if (files.some(file => file.size > 50 * 1024 * 1024)) {
-            throw new Error('Each file must be 50 MB or less.');
-        }
+                ${form(
+                    "project-form",
 
-        data.gallery = kept;
+                    `<input type="hidden"
+                            name="id"
+                            value="${escape(project.id || "")}">` +
 
-        for (let i = 0; i < files.length; i++) {
-            const file = files[i];
+                    field("title", project.title || "") +
 
-            note(`Uploading ${i + 1} of ${files.length}...`);
+                    textarea("description", project.description || "") +
 
-            const uploaded = await api('admin/upload', file);
+                    field("url", project.url || "", "url", false) +
 
-            data.gallery.push({
-                url: uploaded.url,
-                kind: file.type.startsWith('video/')
-                    ? 'video' : 'image'
-            });
-        }
+                    (existingMedia.length ? `
+                        <h3>Existing media</h3>
 
-        data.media = data.gallery[0]?.url || '';
-        data.kind = data.gallery[0]?.kind || 'image';
+                        <p>Uncheck media you no longer want to display.</p>
 
-        delete data.files;
-        delete data.keep;
+                        <div class="media-preview">
 
-        await api('admin/project', data);
+                            ${existingMedia.map((media, index) => `
+                                <label>
 
-        location.href = '/admin/projects';
-    });
+                                    ${media.kind === "video"
+                                        ? `<video src="${safeURL(media.url)}"
+                                                  preload="metadata"></video>`
+                                        : `<img src="${safeURL(media.url)}"
+                                                alt="Project media">`
+                                    }
 
-    bind('settings', async data => {
-        await api('admin/settings', data);
-        note('Business settings saved.');
-        await adminPage();
-    });
+                                    <input type="checkbox"
+                                           name="keep"
+                                           value="${index}"
+                                           checked>
 
-    d.enquiries.forEach(enquiry => {
-        bind('reply-' + enquiry.id, async data => {
-            await api('admin/reply', {
-                ...data,
-                enquiry: enquiry.id
-            });
+                                    Keep media
 
-            await adminPage();
-            note('Reply sent successfully.');
-        });
-    });
+                                </label>
+                            `).join("")}
 
-    document.querySelectorAll('[data-delete]').forEach(button => {
-        button.onclick = async () => {
-            if (!confirm('Delete this project?')) return;
+                        </div>
+                    ` : "") +
 
-            try {
-                await api(
-                    'admin/project/' + button.dataset.delete,
-                    {},
-                    'DELETE'
+                    `<label>
+                        Upload images or videos
+
+                        <input
+                            type="file"
+                            name="files"
+                            multiple
+                            accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
+                        >
+                    </label>
+
+                    <small>
+                        Select four or more images for a richer
+                        slideshow. Maximum 20 files, up to 50 MB each,
+                        subject to storage limits.
+                    </small>`,
+
+                    "Save project"
+                )}
+
+            </section>
+
+            <section class="panel">
+
+                <h2>Published projects</h2>
+
+                ${data.projects.map(item => `
+                    <div class="record">
+
+                        <strong>${escape(item.title)}</strong>
+
+                        <p>${escape(item.description)}</p>
+
+                        <small>
+                            ${galleryItems(item).length} media files
+                        </small>
+
+                        <div class="record-actions">
+
+                            <a class="btn secondary"
+                               href="/admin/projects?edit=${escape(item.id)}">
+                                Edit
+                            </a>
+
+                            <button class="danger"
+                                    type="button"
+                                    data-delete="${escape(item.id)}">
+                                Delete
+                            </button>
+
+                        </div>
+
+                    </div>
+                `).join("") || "<p>No projects yet.</p>"}
+
+            </section>
+        `;
+
+        adminLayout(content, title);
+
+        bindForm("project-form", async (values, element) => {
+            const retained = [...element.querySelectorAll(
+                'input[name="keep"]:checked'
+            )].map(input => existingMedia[Number(input.value)])
+              .filter(Boolean);
+
+            const files = [
+                ...element.querySelector('input[name="files"]').files
+            ];
+
+            if (retained.length + files.length > 20) {
+                throw new Error("Maximum 20 media files per project.");
+            }
+
+            if (files.some(file => file.size > 50 * 1024 * 1024)) {
+                throw new Error("Each file must be below 50 MB.");
+            }
+
+            for (let index = 0; index < files.length; index++) {
+                notify(`Uploading ${index + 1} of ${files.length}...`);
+
+                const uploaded = await api(
+                    "admin/upload",
+                    files[index]
                 );
 
-                await adminPage();
-                note('Project deleted.');
-            } catch (error) {
-                note(error.message);
+                retained.push({
+                    url: uploaded.url,
+
+                    kind: files[index].type.startsWith("video/")
+                        ? "video"
+                        : "image"
+                });
             }
-        };
+
+            await api("admin/project", {
+                id: values.id,
+                title: values.title,
+                description: values.description,
+                url: values.url,
+                gallery: retained
+            });
+
+            window.location.href = "/admin/projects";
+        });
+
+        document.querySelectorAll("[data-delete]").forEach(button => {
+            button.onclick = async () => {
+                if (!confirm("Delete this project from your portfolio?")) {
+                    return;
+                }
+
+                try {
+                    await api(
+                        "admin/project/" + button.dataset.delete,
+                        {},
+                        "DELETE"
+                    );
+
+                    await adminPage();
+
+                    notify("Project deleted.");
+
+                } catch (error) {
+                    notify(error.message);
+                }
+            };
+        });
+
+        return;
+    }
+
+    // CUSTOMER ENQUIRIES
+
+    if (page === "enquiries") {
+        title = "Customer enquiries";
+
+        const selectedId = new URLSearchParams(location.search)
+            .get("open");
+
+        const selected = enquiries.find(
+            enquiry => enquiry.id === selectedId
+        );
+
+        if (selected) {
+            const messages = data.messages
+                .filter(message => message.enquiry === selected.id)
+                .sort((a, b) => String(a.created_at)
+                    .localeCompare(String(b.created_at)));
+
+            content = `
+                ${back("/admin/enquiries", "Back to inbox")}
+
+                <section class="panel">
+
+                    <h2>${escape(selected.name)}</h2>
+
+                    <p>${escape(selected.email)}</p>
+
+                    <div class="message">
+                        <strong>Original enquiry</strong>
+                        <p>${escape(selected.message)}</p>
+                    </div>
+
+                    ${messages.map(message => `
+                        <div class="message ${
+                            message.sender === "TrishPixel"
+                                ? "admin-message"
+                                : ""
+                        }">
+
+                            <strong>${escape(message.sender)}</strong>
+
+                            <p>${escape(message.body)}</p>
+
+                        </div>
+                    `).join("")}
+
+                    ${form(
+                        "reply-form",
+
+                        `<input type="hidden"
+                                name="enquiry"
+                                value="${escape(selected.id)}">` +
+
+                        textarea("body"),
+
+                        "Send reply and email"
+                    )}
+
+                </section>
+            `;
+
+        } else {
+            content = `
+                <section class="panel">
+
+                    <h2>Your inbox</h2>
+
+                    ${enquiries.map(enquiry => {
+
+                        const replied = data.messages.some(
+                            message =>
+                                message.enquiry === enquiry.id &&
+                                message.sender === "TrishPixel"
+                        );
+
+                        return `
+                            <div class="record">
+
+                                <span class="status-badge">
+                                    ${replied ? "Responded" : "Awaiting reply"}
+                                </span>
+
+                                <h3>${escape(enquiry.name)}</h3>
+
+                                <p>${escape(enquiry.email)}</p>
+
+                                <p>${escape(enquiry.message.slice(0, 180))}</p>
+
+                                <a class="btn secondary"
+                                   href="/admin/enquiries?open=${escape(enquiry.id)}">
+                                    Open conversation →
+                                </a>
+
+                            </div>
+                        `;
+                    }).join("") || "<p>No customer enquiries yet.</p>"}
+
+                </section>
+            `;
+        }
+    }
+
+    // ADMIN REVIEWS
+
+    if (page === "reviews") {
+        title = "Customer reviews";
+
+        content = `
+            <section class="panel">
+
+                <h2>Review moderation</h2>
+
+                ${data.reviews.map(review => `
+                    <div class="record">
+
+                        <span class="status-badge">
+                            ${review.approved ? "Published" : "Hidden / Pending"}
+                        </span>
+
+                        <div class="stars">
+                            ${"★".repeat(Math.max(0, Math.min(5, Number(review.rating) || 0)))}
+                        </div>
+
+                        <h3>${escape(review.name)}</h3>
+
+                        <p>${escape(review.body)}</p>
+
+                        <button type="button"
+                                class="secondary"
+                                data-review="${escape(review.id)}"
+                                data-approved="${!review.approved}">
+
+                            ${review.approved ? "Hide review" : "Approve review"}
+
+                        </button>
+
+                    </div>
+                `).join("") || "<p>No reviews yet.</p>"}
+
+            </section>
+        `;
+    }
+
+    // PROJECT LIKES
+
+    if (page === "likes") {
+        title = "Project engagement";
+
+        content = `
+            <section class="panel">
+
+                <h2>Project likes</h2>
+
+                ${data.projects.map(project => `
+                    <div class="record">
+
+                        <h3>${escape(project.title)}</h3>
+
+                        <p>
+                            ♡ ${data.likes.filter(
+                                like => like.project === project.id
+                            ).length} likes
+                        </p>
+
+                    </div>
+                `).join("") || "<p>No published projects.</p>"}
+
+            </section>
+        `;
+    }
+
+    // ANALYTICS
+
+    if (page === "analytics") {
+        title = "Website analytics";
+
+        content = `
+            <div class="metrics">
+
+                <div class="metric">
+                    <small>Unique browsers</small>
+                    <strong>${uniqueVisitors}</strong>
+                </div>
+
+                <div class="metric">
+                    <small>Recorded daily visits</small>
+                    <strong>${data.visits.length}</strong>
+                </div>
+
+                <div class="metric">
+                    <small>Enquiries</small>
+                    <strong>${enquiries.length}</strong>
+                </div>
+
+                <div class="metric">
+                    <small>Total likes</small>
+                    <strong>${data.likes.length}</strong>
+                </div>
+
+            </div>
+
+            <section class="panel">
+                <h2>Visitors over the last seven days</h2>
+
+                ${visitorChart(data.visits)}
+
+                <p>
+                    Visitor counts are based on unique browser
+                    identifiers, not verified individual people.
+                </p>
+            </section>
+        `;
+    }
+
+    // SETTINGS
+
+    if (page === "settings") {
+        title = "Website settings";
+
+        content = `
+            <section class="panel">
+
+                <h2>Company information</h2>
+
+                <p>
+                    Update information displayed on your public website.
+                </p>
+
+                ${form(
+                    "settings-form",
+
+                    field("name", settings.name) +
+                    field("tagline", settings.tagline) +
+                    textarea("about", settings.about) +
+                    textarea("services", settings.services) +
+
+                    field(
+                        "email",
+                        settings.email || "madakabull@gmail.com",
+                        "email"
+                    ) +
+
+                    field(
+                        "phone",
+                        settings.phone || "0834771997",
+                        "tel"
+                    ),
+
+                    "Save website settings"
+                )}
+
+            </section>
+        `;
+    }
+
+    if (!title) {
+        title = "Page not found";
+        content = '<a href="/admin">Return to dashboard</a>';
+    }
+
+    adminLayout(content, title);
+
+    // SEND ADMIN REPLY
+
+    bindForm("reply-form", async values => {
+        const result = await api("admin/reply", values);
+
+        await adminPage();
+
+        notify(result.message);
     });
 
-    document.querySelectorAll('[data-review]').forEach(button => {
+    // SAVE SETTINGS
+
+    bindForm("settings-form", async values => {
+        await api("admin/settings", values);
+
+        notify("Website settings updated successfully.");
+    });
+
+    // APPROVE OR HIDE REVIEWS
+
+    document.querySelectorAll("[data-review]").forEach(button => {
         button.onclick = async () => {
             try {
-                await api('admin/review', {
+                await api("admin/review", {
                     id: button.dataset.review,
-                    approved: button.dataset.approved === 'true'
+
+                    approved:
+                        button.dataset.approved === "true"
                 });
 
                 await adminPage();
-                note('Review updated.');
+
+                notify("Review status updated.");
+
             } catch (error) {
-                note(error.message);
+                notify(error.message);
             }
         };
     });
 }
 
-// INITIALISE WEBSITE
+// =====================================
+// START WEBSITE
+// =====================================
 
-(path.startsWith('/admin') ? adminPage() : publicPage())
-    .catch(error => {
+async function start() {
+    try {
+        if (currentPath.startsWith("/admin")) {
+            await adminPage();
+        } else {
+            await publicPage();
+        }
+
+    } catch (error) {
         root.innerHTML = `
-            <main>
-                ${back('/', 'Back to website')}
-                <h1>Unable to load</h1>
-                <p>${esc(error.message)}</p>
-                <p>Please check the server and database setup.</p>
-            </main>`;
-    });
+            <main class="container public-main">
+
+                ${back()}
+
+                <section class="panel">
+                    <h1>Unable to load</h1>
+
+                    <p>${escape(error.message)}</p>
+
+                    <p>
+                        Please try again or contact the company
+                        if the problem continues.
+                    </p>
+
+                    <button type="button"
+                            class="btn"
+                            id="retry">
+                        Try again
+                    </button>
+                </section>
+
+            </main>
+        `;
+
+        document.getElementById("retry").onclick = () => {
+            location.reload();
+        };
+    }
+}
+
+start();
