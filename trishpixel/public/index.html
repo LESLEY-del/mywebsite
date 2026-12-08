@@ -4,29 +4,38 @@
 <head>
     <meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+    >
 
-    <meta name="description"
-          content="TrishPixel Design offers professional website development, online stores, website redesign and maintenance.">
+    <meta
+        name="description"
+        content="TrishPixel Design offers professional website design, web development, business systems and digital solutions."
+    >
+
+    <meta name="theme-color" content="#205e40">
 
     <title>TrishPixel Design</title>
 
     <link rel="icon" type="image/png" href="/logo.png">
+
     <link rel="stylesheet" href="/style.css">
 
     <script defer src="/app.js"></script>
 </head>
+
 <body>
 
     <div id="app">
-        <div class="loading">
+        <div class="loading-screen">
             <img src="/logo.png" alt="TrishPixel Design">
+            <div class="loader"></div>
             <p>Loading TrishPixel Design...</p>
         </div>
     </div>
 
-    <div id="notice" role="status"></div>
+    <div id="notice" role="status" aria-live="polite"></div>
 
 </body>
 </html>
